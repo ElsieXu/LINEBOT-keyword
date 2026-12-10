@@ -25,7 +25,7 @@ client = OpenAI(
     api_key=OPENROUTER_API_KEY,
 )
 
-MODEL_ID = "google/gemini-2.5-flash"
+MODEL_ID = "google/gemini-3.5-flash-lite"
 app = Flask(__name__)
 
 # ✅ debug 區塊
