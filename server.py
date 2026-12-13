@@ -90,6 +90,11 @@ def parse_analysis(text):
         m = re.match(r"^[\s*#\-]*(關鍵字|摘要|關聯)[\s*]*[:：]\s*(.*)$", line)
         if m:
             fields[m.group(1)] = m.group(2).strip().strip("*").strip()
+    # 模型偶爾省略「關鍵字：」，只回一行逗號分隔的詞
+    first = text.strip().splitlines()[0].strip() if text.strip() else ""
+    if not fields["關鍵字"] and ("," in first or "，" in first or "、" in first) and "：" not in first:
+        fields["關鍵字"] = first
+    fields["關鍵字"] = fields["關鍵字"].replace("，", ",").replace("、", ",")
     relation = fields["關聯"]
     if relation.rstrip("。.") in ("無", "沒有", "無明顯關聯"):
         relation = ""
@@ -302,12 +307,16 @@ def webhook():
                     # 社群貼文或抓取失敗時沒有內文，不讓 AI 猜摘要
                     readable = source in ("og", "html") and len(content) >= 30
 
-                    keywords, summary, relation = analyze_link(
-                        title,
-                        content + "\n" + user_text,
-                        content_type,
-                        readable
-                    )
+                    # 連標題都沒有時不呼叫 AI，只靠網址會讓它亂猜關鍵字
+                    if readable or source in ("og", "html") and (title or content):
+                        keywords, summary, relation = analyze_link(
+                            title,
+                            content + "\n" + user_text,
+                            content_type,
+                            readable
+                        )
+                    else:
+                        keywords, summary, relation = "", "", ""
 
                     save_err = save_to_supabase(
                         user_id,
@@ -328,7 +337,10 @@ def webhook():
                             lines.append(f"📝 {summary}")
                         if relation and readable:
                             lines.append(f"💼 {relation}")
-                        lines.append(f"🏷 {keywords or '（無關鍵字）'}")
+                        if keywords:
+                            lines.append(f"🏷 {keywords}")
+                        else:
+                            lines.append("🏷 沒有關鍵字，可傳「/edit 關鍵字1,關鍵字2」補上")
                         reply = "\n".join(lines)
 
                 except Exception as e:
